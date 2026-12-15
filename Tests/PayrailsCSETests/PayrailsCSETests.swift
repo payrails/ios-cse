@@ -1,4 +1,5 @@
 import XCTest
+import JOSESwift
 @testable import PayrailsCSE
 
 final class PayrailsCSETests: XCTestCase {
@@ -55,5 +56,94 @@ final class PayrailsCSETests: XCTestCase {
         } catch {
             XCTFail("Unexpected error type: \(error)")
         }
+    }
+
+    func testEncryptCardDataFillsMissingHolderReferenceFromConfig() throws {
+        let keys = try makeKeyPair()
+        let cse = try PayrailsCSEClient(data: makeConfigData(publicKey: keys.publicKey), version: "1.0.0")
+
+        let encrypted = try cse.encryptCardData(card: makeCard(holderReference: nil))
+
+        XCTAssertEqual(try decryptCard(encrypted, privateKey: keys.privateKey).holderReference, "holder-from-init")
+    }
+
+    func testEncryptCardDataFillsEmptyHolderReferenceFromConfig() throws {
+        let keys = try makeKeyPair()
+        let cse = try PayrailsCSEClient(data: makeConfigData(publicKey: keys.publicKey), version: "1.0.0")
+
+        let encrypted = try cse.encryptCardData(card: makeCard(holderReference: ""))
+
+        XCTAssertEqual(try decryptCard(encrypted, privateKey: keys.privateKey).holderReference, "holder-from-init")
+    }
+
+    func testEncryptCardDataKeepsHolderReferenceSetOnCard() throws {
+        let keys = try makeKeyPair()
+        let cse = try PayrailsCSEClient(data: makeConfigData(publicKey: keys.publicKey), version: "1.0.0")
+
+        let encrypted = try cse.encryptCardData(card: makeCard(holderReference: "holder-from-card"))
+
+        XCTAssertEqual(try decryptCard(encrypted, privateKey: keys.privateKey).holderReference, "holder-from-card")
+    }
+
+    func testEncryptCardDataFillsHolderReferenceWhenCardOmitsIt() throws {
+        let keys = try makeKeyPair()
+        let cse = try PayrailsCSEClient(data: makeConfigData(publicKey: keys.publicKey), version: "1.0.0")
+
+        let encrypted = try cse.encryptCardData(card: Card(
+            cardNumber: "4242424242424242",
+            expiryMonth: "12",
+            expiryYear: "35",
+            securityCode: "123"
+        ))
+
+        let card = try decryptCard(encrypted, privateKey: keys.privateKey)
+        XCTAssertEqual(card.holderReference, "holder-from-init")
+        XCTAssertEqual(card.cardNumber, "4242424242424242")
+        XCTAssertNil(card.holderName)
+    }
+
+    private func makeKeyPair() throws -> (publicKey: String, privateKey: SecKey) {
+        let attributes: [CFString: Any] = [
+            kSecAttrKeyType: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits: 2048
+        ]
+        var error: Unmanaged<CFError>?
+        guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
+              let publicKey = SecKeyCopyPublicKey(privateKey),
+              let publicKeyData = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
+            throw error!.takeRetainedValue() as Error
+        }
+        return (publicKeyData.base64EncodedString(), privateKey)
+    }
+
+    private func makeConfigData(publicKey: String) throws -> String {
+        let config: [String: Any] = [
+            "token": "token",
+            "holderReference": "holder-from-init",
+            "vaultConfiguration": ["encryptionPublicKey": publicKey]
+        ]
+        return try JSONSerialization.data(withJSONObject: config).base64EncodedString()
+    }
+
+    private func makeCard(holderReference: String?) -> Card {
+        Card(
+            holderReference: holderReference,
+            cardNumber: "4242424242424242",
+            expiryMonth: "12",
+            expiryYear: "35",
+            holderName: "George",
+            securityCode: "123"
+        )
+    }
+
+    private func decryptCard(_ encrypted: String, privateKey: SecKey) throws -> Card {
+        let jwe = try JWE(compactSerialization: encrypted)
+        let decrypter = try XCTUnwrap(Decrypter(
+            keyManagementAlgorithm: .RSAOAEP256,
+            contentEncryptionAlgorithm: .A256CBCHS512,
+            decryptionKey: privateKey
+        ))
+        let payload = try jwe.decrypt(using: decrypter)
+        return try JSONDecoder().decode(Card.self, from: payload.data())
     }
 }

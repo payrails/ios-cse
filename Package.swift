@@ -28,6 +28,6 @@ let package = Package(
             dependencies: ["JOSESwift"]),
         .testTarget(
             name: "PayrailsCSETests",
-            dependencies: ["PayrailsCSE"]),
+            dependencies: ["PayrailsCSE", "JOSESwift"]),
     ]
 )
