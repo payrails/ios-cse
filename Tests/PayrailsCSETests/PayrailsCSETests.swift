@@ -85,6 +85,23 @@ final class PayrailsCSETests: XCTestCase {
         XCTAssertEqual(try decryptCard(encrypted, privateKey: keys.privateKey).holderReference, "holder-from-card")
     }
 
+    func testEncryptCardDataFillsHolderReferenceWhenCardOmitsIt() throws {
+        let keys = try makeKeyPair()
+        let cse = try PayrailsCSEClient(data: makeConfigData(publicKey: keys.publicKey), version: "1.0.0")
+
+        let encrypted = try cse.encryptCardData(card: Card(
+            cardNumber: "4242424242424242",
+            expiryMonth: "12",
+            expiryYear: "35",
+            securityCode: "123"
+        ))
+
+        let card = try decryptCard(encrypted, privateKey: keys.privateKey)
+        XCTAssertEqual(card.holderReference, "holder-from-init")
+        XCTAssertEqual(card.cardNumber, "4242424242424242")
+        XCTAssertNil(card.holderName)
+    }
+
     private func makeKeyPair() throws -> (publicKey: String, privateKey: SecKey) {
         let attributes: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeRSA,

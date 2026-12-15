@@ -204,12 +204,12 @@ public struct Card: Codable {
     public var securityCode: String?
     
     public init(
-        holderReference: String?,
-        cardNumber: String?,
-        expiryMonth: String?,
-        expiryYear: String?,
-        holderName: String?,
-        securityCode: String?
+        holderReference: String? = nil,
+        cardNumber: String? = nil,
+        expiryMonth: String? = nil,
+        expiryYear: String? = nil,
+        holderName: String? = nil,
+        securityCode: String? = nil
     ) {
         self.holderReference = holderReference
         self.cardNumber = cardNumber
