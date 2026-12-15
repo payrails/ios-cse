@@ -24,6 +24,10 @@ public struct PayrailsCSEClient {
     }
     
     public func encryptCardData(card: Card) throws -> String {
+        var card = card
+        if card.holderReference?.isEmpty ?? true {
+            card.holderReference = cseConfig?.holderReference
+        }
         let jsonCard = try JSONEncoder().encode(card)
 
         let header = JWEHeader(keyManagementAlgorithm: .RSAOAEP256, contentEncryptionAlgorithm: .A256CBCHS512)
